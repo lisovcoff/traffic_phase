@@ -5,6 +5,7 @@ from app.api.intersection_panel import PAGE
 from app.core.upload_limits import UploadLimitMiddleware
 from app.api.intersection_projects import router as intersection_projects_router
 from app.api.intersection_online import router as intersection_online_router
+from app.api.probabilistic import router as probabilistic_router
 
 app = FastAPI(
     title="Traffic Phase Estimator",
@@ -14,6 +15,7 @@ app = FastAPI(
 
 app.include_router(intersection_projects_router)
 app.include_router(intersection_online_router)
+app.include_router(probabilistic_router)
 app.add_middleware(UploadLimitMiddleware)
 
 

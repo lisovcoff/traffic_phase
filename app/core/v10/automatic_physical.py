@@ -156,6 +156,34 @@ def _head_states(green: frozenset[str]) -> dict[str, dict[str, Any]]:
     return states
 
 
+def _directional_split(names, activity, segments, legs, threshold):
+    """Gate reciprocal inheritance on repeated, distinct directional evidence.
+
+    Each through stream needs a distinct peak and little activity in the
+    opposite peak. Require repeated exposure, ignoring short fragments and
+    sparse streams. These are engineering thresholds, not lamp probabilities.
+    A schedule with no observed history retains the existing fallback.
+    """
+    if len(names) < 3 or not segments:
+        return None
+    peaks = [max(names, key=lambda n: activity[n].get(leg, 0.0)) for leg in legs]
+    if peaks[0] == peaks[1]:
+        return None
+    evidence = {}
+    for leg, peak, other in zip(legs, peaks, reversed(peaks)):
+        value = activity[peak].get(leg, 0.0)
+        cross = activity[other].get(leg, 0.0)
+        if value < max(.08, threshold) or cross > .20 * value:
+            return None
+        exposure = [b - a for a, b, z in segments
+                    if z == names.index(peak) and b - a >= 12]
+        if len(exposure) < 2 or sum(exposure) * value < 8:
+            return None
+        evidence[leg] = dict(phase=peak, peak=value, cross=cross,
+                             intervals=len(exposure), exposure_s=sum(exposure))
+    return evidence
+
+
 def infer_physical_signal_plan(
     result: Mapping[str, Any],
     *,
@@ -484,6 +512,7 @@ def infer_physical_signal_plan(
         "NS": ("N->S", "S->N"),
         "EW": ("E->W", "W->E"),
     }
+    split_evidence = {}
     for axis, straight_movements in straight_by_axis.items():
         observed = {
             movement
@@ -513,7 +542,16 @@ def infer_physical_signal_plan(
         # from the same axis; otherwise a protected turn would gain an
         # unrelated opposite-through head.
         if turn_evidence_phases:
+            split = _directional_split(
+                names, activity, schedule.get("raw_hsmm_segments"),
+                straight_movements, float(activity_threshold),
+            )
+            if split:
+                split_evidence[axis] = split
             for phase in names:
+                if split and phase in {v["phase"] for v in split.values()}:
+                    # Preserve actual positives and arrows, block inference only.
+                    continue
                 green = set(green_by_phase[phase])
                 if any(not _is_straight(movement) for movement in green):
                     continue
@@ -832,6 +870,7 @@ def infer_physical_signal_plan(
             "startup_lost_s": float(startup_lost_s),
             "cycle_rotation_s": float(cycle_rotation_s),
             "inherited_empty_phases": dict(inherited_empty_phases),
+            "separate_through_evidence": split_evidence,
             "turn_reciprocal_pair_min_probability": TURN_RECIPROCAL_PAIR_MIN_PROBABILITY,
             "suppressed_turn_movements_by_phase": {
                 key: value

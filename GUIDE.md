@@ -87,3 +87,15 @@ python -m scripts.validate_causal_v8 --sumo-home PATH_TO_SUMO --output .web_runt
 
 The strict accuracy gate currently fails; `--require-acceptance` exits with 2.
 [Results and limitations](results/README.md) are separate from software checks.
+
+## Probability of green by movement
+
+Run one API worker. Each session keeps its history in memory, separate from saved player projects. Create a session with `POST /api/probabilistic/sessions?model=bayes_v2` or select `hsmm_v2`. Use the returned `session` as `{key}` in `POST /api/probabilistic/sessions/{key}/packets`.
+
+```json
+{"timestamp_ms":1000,"vehicles":[{"id":"a","detections":[{"millis":1000,"zone":"N","speed":0.0}]}]}
+```
+
+Send new observations in order. Use milliseconds and km/h. Omit planned turns and signal states. The first 12 minutes of v2 data initialize the model. A gap over 30 seconds resets it. Check `status` before using `directions`. Each movement has a current estimate (`p_green`) and a ten-second forecast (`p_green_10s`). Treat missing estimates as unknown. Use `DELETE /api/probabilistic/sessions/{key}` to release the session.
+
+The `bayes_v2_raw` and `hsmm_v2_raw` modes disable the queue restart correction. For batch analysis of a JSON list of tracks, run `python -m app.core.trajectory_windows tracks.json windows.json`.

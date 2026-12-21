@@ -90,3 +90,15 @@ python -m scripts.validate_causal_v8 --sumo-home PATH_TO_SUMO --output .web_runt
 Строгий критерий точности пока не пройден; `--require-acceptance` завершится
 с кодом 2. [Измерения и ограничения](results/README.ru.md) отделены от
 проверок работоспособности.
+
+## Вероятность зелёного по направлениям
+
+Запустите один процесс API. История сессии хранится в памяти отдельно от проектов плеера. Создайте сессию запросом `POST /api/probabilistic/sessions?model=bayes_v2` или выберите `hsmm_v2`. Значение поля `session` подставьте вместо `{key}` в `POST /api/probabilistic/sessions/{key}/packets`.
+
+```json
+{"timestamp_ms":1000,"vehicles":[{"id":"a","detections":[{"millis":1000,"zone":"N","speed":0.0}]}]}
+```
+
+Передавайте новые наблюдения по порядку, время в миллисекундах, скорость в км/ч. Не передавайте будущий маршрут и сигналы. На прогрев v2 уходит 12 минут. Разрыв более 30 с сбрасывает модель. Перед чтением `directions` проверьте `status`. Для каждого направления возвращаются текущая вероятность `p_green` и прогноз на десять секунд `p_green_10s`. Если значения нет, состояние неизвестно. Для завершения вызовите `DELETE /api/probabilistic/sessions/{key}`.
+
+Режимы `bayes_v2_raw` и `hsmm_v2_raw` отключают поправку на задержку старта очереди. Для анализа списка траекторий из JSON выполните `python -m app.core.trajectory_windows tracks.json windows.json`.
